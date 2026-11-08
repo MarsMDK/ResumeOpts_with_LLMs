@@ -1,0 +1,25 @@
+# Draft: title and authors are from the paper. Still to add: ORCID iDs, repository-code (the GitHub URL),
+# the licence (SPDX id, once LICENSE exists), and, after publication, the DOI and a preferred-citation block.
+cff-version: 1.2.0
+message: "If you use this code, please cite the paper below."
+type: software
+title: "Rewriting resumes with large language models reshuffles top candidates even after removing unsupported content"
+authors:
+  - family-names: "Di Vece"
+    given-names: "Marzio"
+    affiliation: "Classe di Scienze, Scuola Normale Superiore, Piazza dei Cavalieri 7, 56126 Pisa, Italy"
+    # orcid: "https://orcid.org/0000-0000-0000-0000"
+  - family-names: "Giannotti"
+    given-names: "Fosca"
+    affiliation: "Classe di Scienze, Scuola Normale Superiore, Piazza dei Cavalieri 7, 56126 Pisa, Italy"
+    # orcid: "https://orcid.org/0000-0000-0000-0000"
+  - family-names: "Pedreschi"
+    given-names: "Dino"
+    affiliation: "Dipartimento di Informatica, University of Pisa, Largo Bruno Pontecorvo 3, 56127 Pisa, Italy"
+    # orcid: "https://orcid.org/0000-0000-0000-0000"
+  - family-names: "Pappalardo"
+    given-names: "Luca"
+    affiliation: "Classe di Scienze, Scuola Normale Superiore, Piazza dei Cavalieri 7, 56126 Pisa, Italy; Institute of Information Science and Technologies (ISTI), National Research Council of Italy (CNR), Via G. Moruzzi 1, 56124 Pisa, Italy"
+    # orcid: "https://orcid.org/0000-0000-0000-0000"
+# repository-code: "https://github.com/<owner>/<repository>"
+# license: MIT
