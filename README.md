@@ -6,7 +6,9 @@
 
 <p align="center">
   <img alt="Python 3.11 and 3.12" src="https://img.shields.io/badge/python-3.11%20%7C%203.12-blue">
-  <img alt="Licence: MIT" src="https://img.shields.io/badge/licence-MIT-green">
+  <img alt="Models: Llama-3-8B, Mistral-7B, Qwen2.5-7B" src="https://img.shields.io/badge/LLMs-Llama--3%20%7C%20Mistral%20%7C%20Qwen2.5-orange">
+  <img alt="Grounding check: Bespoke-MiniCheck-7B" src="https://img.shields.io/badge/grounding-Bespoke--MiniCheck--7B-green">
+  <img alt="Licence: MIT" src="https://img.shields.io/badge/licence-MIT-lightgrey">
 </p>
 
 <p align="center">
