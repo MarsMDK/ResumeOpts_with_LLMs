@@ -1,0 +1,332 @@
+"""
+step09: main-paper figures 3 to 6
+=================================
+Phase 6, Quantitative Analysis.   Paper items: Figs. 3, 4, 5 and 6.
+
+What it does
+    Draws the main results figures from tables that earlier steps already computed; nothing
+    is recomputed here. It imports step06b (raw resumes) and step07a (corrected resumes) as
+    modules and uses their loaders and constants. Before plotting it checks that the k = 0
+    values of the raw and the corrected data coincide (both are the original resumes) and
+    stops if they do not.
+        main_fig3.pdf               lexical diversity of the raw resumes, by model (1 x 3)
+        main_fig4_combined.pdf      raw (a-c) over corrected (d-f): resume-job similarity,
+                                    similarity to the original, within-job similarity (2 x 3)
+        main_fig5_combined.pdf      raw (a, b) over corrected (c, d): top-5 preservation,
+                                    by model and by prompt (2 x 2)
+        main_fig_bars_<Model>.pdf   bars for one model, raw vs corrected at k = 1 and k = 10
+        main_fig4_onerow.pdf, main_fig5_onerow.pdf   one-row layouts of the same panels
+    Lines show the pooled median with an IQR bar (error bars are 25th-75th percentiles); k = 0
+    is a grey dot on the dashed baseline. Raw = filled symbols, corrected = hollow symbols.
+
+Inputs  (relative to the repository root)
+    plots_output_new_data_aggr_v2/data_core_metrics_aggr_raw_v2.csv      written by step06a
+    plots_output_new_data_aggr_v2/data_mtld_raw_v2.csv                   written by step06b
+    plots_output_minicheck_corrected_v3/agg_cache_minicheck_corrected_v3b.npz   written by step07a
+
+Outputs
+    main_figures_paper/*.pdf    (folder set with --outdir)
+
+Environment
+    venv "main". CPU only.
+
+Usage  (from anywhere; the script changes to the repository root itself)
+    python3 scripts/6_Quantitative_Analysis/step09_main_figures_3_to_6.py [--model Mistral-7B] [--outdir main_figures_paper]
+        --model   LLM shown in the bar chart (default Mistral-7B)
+"""
+
+import argparse
+import importlib
+import os
+import sys
+
+import numpy as np
+import matplotlib
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
+from matplotlib.lines import Line2D
+from matplotlib.patches import Patch
+
+# The reference scripts use paths relative to this folder.
+HERE = os.path.dirname(os.path.abspath(__file__))        # scripts/6_Quantitative_Analysis/
+ROOT = os.path.dirname(os.path.dirname(HERE))            # repository root (data folders live here)
+os.chdir(ROOT)
+sys.path.insert(0, HERE)
+RAW = importlib.import_module("step06b_raw_plot_module_and_mtld_table")
+COR = importlib.import_module("step07a_corrected_metrics_and_supp_figs3to5")
+
+MODEL_SPECS = RAW.MODEL_SPECS
+PROMPT_TYPES = RAW.PROMPT_TYPES
+LEGEND_LABELS = RAW.LEGEND_LABELS
+METRIC_CONFIGS = RAW.METRIC_CONFIGS          # (key, ylabel, title, _) ; rows: [0:3] semantic, [3:6] lexical
+MODEL_COLORS = RAW.MODEL_COLORS
+PROMPT_COLORS = RAW.COLORS
+MARKERS = RAW.MARKERS
+XS = RAW.XS
+K_MAX = RAW.K_MAX
+
+K0_COLOR = "#4d4d4d"
+BASE_KW = dict(color="gray", linestyle="--", alpha=0.8, zorder=1)
+BASE_LW = 1.2
+
+
+# ------------------------------------------------------------------ helpers
+def _arr(d, metric, stat):
+    return np.asarray(d[metric][stat], dtype=float)
+
+
+def style_ax(ax, ylabel, panel, sc=1.0, xlabel=True):
+    """Axis style of the reference figures, with ticks 0..K_MAX; sc scales text for narrower figures."""
+    if xlabel:
+        ax.set_xlabel("optimization step  $k$", fontsize=19 * sc)
+    ax.set_ylabel(ylabel, fontsize=19 * sc)
+    ax.set_xticks(np.arange(0, K_MAX + 1))
+    ax.set_xlim(-0.5, K_MAX + 0.5)
+    ax.tick_params(labelsize=18 * sc, labelbottom=True)
+    ax.grid(alpha=0.3)
+    ax.spines["top"].set_visible(False)
+    ax.spines["right"].set_visible(False)
+    ax.text(-0.05, 1.08, panel, transform=ax.transAxes, fontsize=19 * sc, fontweight="bold",
+            va="bottom", ha="left", clip_on=False)
+
+
+def draw_series(ax, d, metric, color, marker, label=None, hollow=False, sc=1.0):
+    """One series: thin line, IQR bars and markers for k=1..10, none to the k=0 dot (hollow = corrected resumes)."""
+    med, lo, hi = _arr(d, metric, "med"), _arr(d, metric, "lo"), _arr(d, metric, "hi")
+    ax.plot(XS[1:], med[1:], color=color, linewidth=0.7 * sc, alpha=0.6, zorder=2)
+    ax.errorbar(XS[1:], med[1:], yerr=[np.abs(med - lo)[1:], np.abs(hi - med)[1:]], fmt="none",
+                ecolor=color, elinewidth=1.2 * sc, capsize=3 * sc, zorder=3)
+    if hollow:
+        ax.scatter(XS[1:], med[1:], marker=marker, facecolors="white", edgecolors=color,
+                   linewidths=1.4 * sc, s=60 * sc ** 2, zorder=4, label=label)
+    else:
+        ax.scatter(XS[1:], med[1:], marker=marker, color=color, linewidths=0.8 * sc,
+                   s=60 * sc ** 2, zorder=4, label=label)
+
+
+def draw_baseline_k0(ax, d, metric, sc=1.0):
+    """Dashed baseline (unchanged) + the single gray k=0 dot with its IQR bar."""
+    med0 = _arr(d, metric, "med")[0]
+    lo0, hi0 = _arr(d, metric, "lo")[0], _arr(d, metric, "hi")[0]
+    ax.axhline(med0, linewidth=BASE_LW * sc, **BASE_KW)
+    ax.errorbar([0], [med0], yerr=[[abs(med0 - lo0)], [abs(hi0 - med0)]], fmt="none", ecolor=K0_COLOR,
+                elinewidth=1.2 * sc, capsize=3 * sc, zorder=3)
+    ax.scatter([0], [med0], marker="o", color=K0_COLOR, s=60 * sc ** 2, linewidths=0.8 * sc, zorder=5)
+
+
+def shared_legend(fig, labels, colors, markers, sc=1.0, y=1.14):
+    handles = [Line2D([0], [0], color=c, marker=m, linewidth=0, markersize=7 * sc, label=l)
+               for c, m, l in zip(colors, markers, labels)]
+    handles.append(Line2D([0], [0], color="gray", linewidth=1.2 * sc, linestyle="--", label="baseline"))
+    fig.legend(handles=handles, loc="upper center", ncol=len(handles), fontsize=18 * sc, frameon=False,
+               bbox_to_anchor=(0.5, y))
+
+
+def add_row_labels(fig, axes, labels, sc=1.0, x=0.012):
+    """Rotated row labels at the far left, vertically centred on each row (call after tight_layout)."""
+    fig.canvas.draw()
+    for r, text in enumerate(labels):
+        row = axes[r] if np.ndim(axes) > 1 else axes
+        y0 = min(a.get_position().y0 for a in row)
+        y1 = max(a.get_position().y1 for a in row)
+        fig.text(x, (y0 + y1) / 2, text, rotation=90, va="center", ha="center", fontsize=19 * sc,
+                 fontweight="bold")
+
+
+def save(fig, out):
+    fig.savefig(out, bbox_inches="tight")
+    plt.close(fig)
+    print(f"  Saved: {out}")
+
+
+# ------------------------------------------------------------------ figures
+def fig3_lexical_raw(rm, out):
+    """main_fig3: RTTR, perplexity, MTLD for the raw resumes, pooled by model."""
+    fig, axes = plt.subplots(1, 3, figsize=(15, 4))
+    for ax, (metric, ylabel, _, _), letter in zip(axes, METRIC_CONFIGS[3:6], "abc"):
+        for color, spec, marker in zip(MODEL_COLORS, MODEL_SPECS, MARKERS):
+            draw_series(ax, rm[spec["key"]], metric, color, marker, spec["label"])
+        draw_baseline_k0(ax, rm[MODEL_SPECS[0]["key"]], metric)
+        style_ax(ax, ylabel, f"{letter})")
+    fig.tight_layout()
+    shared_legend(fig, [s["label"] for s in MODEL_SPECS], MODEL_COLORS, MARKERS)
+    save(fig, out)
+
+
+def fig4_semantic(rm, cm, out):
+    """main_fig4_combined: raw (a-c) over corrected (d-f); y-axes shared per column."""
+    fig, axes = plt.subplots(2, 3, figsize=(15, 8), sharey="col")
+    for r, (data, hollow) in enumerate(((rm, False), (cm, True))):
+        for c, (metric, ylabel, _, _) in enumerate(METRIC_CONFIGS[:3]):
+            ax = axes[r, c]
+            for color, spec, marker in zip(MODEL_COLORS, MODEL_SPECS, MARKERS):
+                draw_series(ax, data[spec["key"]], metric, color, marker, spec["label"], hollow=hollow)
+            draw_baseline_k0(ax, data[MODEL_SPECS[0]["key"]], metric)
+            style_ax(ax, ylabel, f"{'abcdef'[r * 3 + c]})", xlabel=(r == 1))
+    fig.tight_layout(rect=[0.045, 0, 1, 1])
+    add_row_labels(fig, axes, ["Raw resumes", "Corrected resumes"])
+    shared_legend(fig, [s["label"] for s in MODEL_SPECS], MODEL_COLORS, MARKERS, y=1.07)
+    save(fig, out)
+
+
+def fig5_top5(rm, rp, cm, cp, out):
+    """main_fig5_combined: top-5 preservation; rows raw/corrected, columns by model / by prompt."""
+    sc = 10 / 15                                            # keeps printed text size equal to the 15-in figures
+    metric = "top5_preservation"
+    fig, axes = plt.subplots(2, 2, figsize=(10, 7.5), sharey=True)
+    for r, (by_model, by_prompt, hollow) in enumerate(((rm, rp, False), (cm, cp, True))):
+        ax = axes[r, 0]                                     # by model
+        for color, spec, marker in zip(MODEL_COLORS, MODEL_SPECS, MARKERS):
+            draw_series(ax, by_model[spec["key"]], metric, color, marker, spec["label"], hollow=hollow, sc=sc)
+        draw_baseline_k0(ax, by_model[MODEL_SPECS[0]["key"]], metric, sc)
+        style_ax(ax, "top-5 preservation", f"{'ac'[r]})", sc, xlabel=(r == 1))
+        ax = axes[r, 1]                                     # by prompt
+        for color, prompt, marker in zip(PROMPT_COLORS, PROMPT_TYPES, MARKERS):
+            draw_series(ax, by_prompt[prompt], metric, color, marker, LEGEND_LABELS[prompt], hollow=hollow, sc=sc)
+        draw_baseline_k0(ax, by_prompt[PROMPT_TYPES[0]], metric, sc)
+        style_ax(ax, "top-5 preservation", f"{'bd'[r]})", sc, xlabel=(r == 1))
+    axes[0, 0].set_ylim(0.15, 1.05)                         # shared by all four panels
+    for ax in axes.flat:
+        ax.tick_params(labelleft=True)                      # keep y tick numbers on the right column too
+    for ax in axes[0]:
+        ax.legend(fontsize=14 * sc, frameon=False, loc="upper right")
+    fig.tight_layout(rect=[0.05, 0, 1, 1])
+    add_row_labels(fig, axes, ["Raw resumes", "Corrected resumes"], sc)
+    save(fig, out)
+
+
+def fig_bars(rm, cm, model_key, out):
+    """Bar chart for one model: raw vs corrected at k=1 and k=10 (filled = raw, hollow = corrected)."""
+    spec = next(s for s in MODEL_SPECS if s["key"] == model_key)
+    color = MODEL_COLORS[MODEL_SPECS.index(spec)]
+    metrics = [("cv_jd_similarity", "resume–job similarity"),
+               ("within_jd_similarity", "within-job pool similarity"),
+               ("top5_preservation", "top-5 preservation")]
+    w, gap = 0.34, 0.02
+    fig, axes = plt.subplots(1, 3, figsize=(15, 4))
+    for ax, (metric, ylabel), letter in zip(axes, metrics, "abc"):
+        top = 0.0
+        for center, k in ((0, 1), (1, 10)):
+            for data, hollow, sign in ((rm, False, -1), (cm, True, 1)):
+                d = data[model_key]
+                med, lo, hi = _arr(d, metric, "med")[k], _arr(d, metric, "lo")[k], _arr(d, metric, "hi")[k]
+                x = center + sign * (w / 2 + gap)
+                ax.bar(x, med, width=w, facecolor="white" if hollow else color, edgecolor=color,
+                       linewidth=2.0 if hollow else 0.8, zorder=2)
+                ax.errorbar([x], [med], yerr=[[med - lo], [hi - med]], fmt="none", ecolor="#222222",
+                            elinewidth=1.4, capsize=4, zorder=3)
+                top = max(top, hi)
+        med0 = _arr(rm[model_key], metric, "med")[0]
+        ax.axhline(med0, linewidth=BASE_LW, **BASE_KW)
+        ax.set_ylim(0, 1.05 if metric == "top5_preservation" else max(top, med0) * 1.08)
+        ax.set_xlim(-0.6, 1.6)
+        ax.set_xticks([0, 1])
+        ax.set_xticklabels(["$k = 1$", "$k = 10$"])
+        ax.set_ylabel(ylabel, fontsize=19)
+        ax.tick_params(labelsize=18)
+        ax.grid(axis="y", alpha=0.3)
+        ax.set_axisbelow(True)
+        ax.spines["top"].set_visible(False)
+        ax.spines["right"].set_visible(False)
+        ax.text(-0.05, 1.08, f"{letter})", transform=ax.transAxes, fontsize=19, fontweight="bold",
+                va="bottom", ha="left", clip_on=False)
+    fig.tight_layout()
+    handles = [Patch(facecolor=color, edgecolor=color, label="raw"),
+               Patch(facecolor="white", edgecolor=color, linewidth=2.0, label="corrected"),
+               Line2D([0], [0], color="gray", linewidth=1.2, linestyle="--", label="baseline")]
+    fig.legend(handles=handles, loc="upper center", ncol=3, fontsize=18, frameon=False,
+               bbox_to_anchor=(0.5, 1.12))
+    fig.text(0.5, 1.135, spec["label"], ha="center", va="bottom", fontsize=20, fontweight="bold")
+    save(fig, out)
+
+
+# ------------------------------------------------- one-row versions (raw + corrected overlaid)
+def _overlay(ax, rd, cd, entries, metric, sc=1.0):
+    """Raw (filled) and corrected (hollow) series of every entry in the SAME axes; one baseline + k=0 dot."""
+    for color, marker, key, label in entries:
+        draw_series(ax, rd[key], metric, color, marker, label, hollow=False, sc=sc)
+        draw_series(ax, cd[key], metric, color, marker, None, hollow=True, sc=sc)
+    draw_baseline_k0(ax, rd[entries[0][2]], metric, sc)
+
+
+def _kind_handles(sc=1.0):
+    """Legend keys that say what filled / hollow / dashed mean."""
+    return [Line2D([0], [0], marker="o", color="black", markerfacecolor="black", markeredgecolor="black",
+                   linewidth=0, markersize=7 * sc, label="raw"),
+            Line2D([0], [0], marker="o", color="black", markerfacecolor="white", markeredgecolor="black",
+                   markeredgewidth=1.4 * sc, linewidth=0, markersize=7 * sc, label="corrected"),
+            Line2D([0], [0], color="gray", linewidth=1.2 * sc, linestyle="--", label="baseline")]
+
+
+def fig4_onerow(rm, cm, out):
+    """One row (1x3): semantic metrics, raw (filled) and corrected (hollow) overlaid, by model."""
+    entries = [(c, m, s["key"], s["label"]) for c, m, s in zip(MODEL_COLORS, MARKERS, MODEL_SPECS)]
+    fig, axes = plt.subplots(1, 3, figsize=(15, 4))
+    for ax, (metric, ylabel, _, _), letter in zip(axes, METRIC_CONFIGS[:3], "abc"):
+        _overlay(ax, rm, cm, entries, metric)
+        style_ax(ax, ylabel, f"{letter})")
+    fig.tight_layout()
+    handles = [Line2D([0], [0], color=c, marker=m, linewidth=0, markersize=7, label=s["label"])
+               for c, m, s in zip(MODEL_COLORS, MARKERS, MODEL_SPECS)] + _kind_handles()
+    fig.legend(handles=handles, loc="upper center", ncol=len(handles), fontsize=17, frameon=False,
+               bbox_to_anchor=(0.5, 1.14))
+    save(fig, out)
+
+
+def fig5_onerow(rm, rp, cm, cp, out):
+    """One row (1x2): top-5 preservation by model | by prompt, raw (filled) and corrected (hollow) overlaid."""
+    sc = 10 / 15
+    metric = "top5_preservation"
+    fig, axes = plt.subplots(1, 2, figsize=(10, 4), sharey=True)
+    _overlay(axes[0], rm, cm, [(c, m, s["key"], s["label"]) for c, m, s in zip(MODEL_COLORS, MARKERS, MODEL_SPECS)],
+             metric, sc)
+    _overlay(axes[1], rp, cp, [(c, m, p, LEGEND_LABELS[p]) for c, m, p in zip(PROMPT_COLORS, MARKERS, PROMPT_TYPES)],
+             metric, sc)
+    for ax, letter in zip(axes, "ab"):
+        style_ax(ax, "top-5 preservation", f"{letter})", sc)
+        ax.tick_params(labelleft=True)
+        n_keys = len(ax.get_legend_handles_labels()[0])      # 3 models | 4 prompts: one row, one column per entry
+        ax.legend(fontsize=14 * sc, frameon=True, facecolor="white", edgecolor="none", framealpha=0.95, loc="center",
+                  bbox_to_anchor=(0.5, 0.80), ncol=n_keys, columnspacing=1.0, handletextpad=0.2)
+    axes[0].set_ylim(0.15, 1.05)
+    fig.tight_layout()
+    fig.legend(handles=_kind_handles(sc), loc="upper center", ncol=3, fontsize=18 * sc, frameon=False,
+               bbox_to_anchor=(0.5, 1.07))
+    save(fig, out)
+
+
+# ------------------------------------------------------------------ checks + main
+def check_baselines(rm, cm):
+    """Raw and corrected k=0 values must coincide (both are the original resumes); stop otherwise."""
+    for spec in MODEL_SPECS:
+        for metric in ("cv_jd_similarity", "within_jd_similarity", "cos_to_original", "top5_preservation",
+                       "rttr", "perplexity", "mtld"):
+            a, b = _arr(rm[spec["key"]], metric, "med")[0], _arr(cm[spec["key"]], metric, "med")[0]
+            if not np.isclose(a, b, atol=1e-6):
+                sys.exit(f"STOP: k=0 baseline differs for {spec['key']}/{metric}: raw={a:.6f} corrected={b:.6f}")
+    print("  k=0 baselines coincide between raw and corrected data: OK")
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--model", default="Mistral-7B", choices=[s["key"] for s in MODEL_SPECS])
+    ap.add_argument("--outdir", default="main_figures_paper")
+    args = ap.parse_args()
+    os.makedirs(args.outdir, exist_ok=True)
+
+    print("Loading aggregated data ...")
+    _, _, rm, rp = RAW.load_agg_from_csv(RAW.CSV_SOURCE)        # IQR aggregates: by model, by prompt
+    _, _, cm, cp = COR.load_agg_cache(COR.AGG_CACHE_PATH)
+    check_baselines(rm, cm)
+
+    print("Saving figures ...")
+    fig3_lexical_raw(rm, os.path.join(args.outdir, "main_fig3.pdf"))
+    fig4_semantic(rm, cm, os.path.join(args.outdir, "main_fig4_combined.pdf"))
+    fig5_top5(rm, rp, cm, cp, os.path.join(args.outdir, "main_fig5_combined.pdf"))
+    fig_bars(rm, cm, args.model, os.path.join(args.outdir, f"main_fig_bars_{args.model.split('-')[0]}.pdf"))
+    fig4_onerow(rm, cm, os.path.join(args.outdir, "main_fig4_onerow.pdf"))
+    fig5_onerow(rm, rp, cm, cp, os.path.join(args.outdir, "main_fig5_onerow.pdf"))
+
+
+if __name__ == "__main__":
+    main()

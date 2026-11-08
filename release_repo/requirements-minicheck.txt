@@ -1,0 +1,20 @@
+# Environment "minicheck": step03 and step04 only, the two scripts that load Bespoke-MiniCheck-7B (Python 3.12.4).
+# Versions are from `pip freeze` of the second virtualenv used for the study (read 2026-11-05).
+# Create it separately from requirements.txt: torch, numpy, transformers and vllm differ.
+# The "+cu121" torch builds come from the PyTorch index:  pip install --extra-index-url https://download.pytorch.org/whl/cu121 -r requirements-minicheck.txt
+--extra-index-url https://download.pytorch.org/whl/cu121
+numpy==1.26.4
+pandas==3.0.2
+scipy==1.17.1
+tqdm==4.67.3
+psutil==7.2.2
+nltk==3.9.4
+torch==2.5.1+cu121
+torchvision==0.20.1+cu121
+torchaudio==2.5.1+cu121
+transformers==4.57.6
+accelerate==1.13.0
+sentence-transformers==5.5.0
+vllm==0.7.3
+minicheck @ git+https://github.com/Liyan06/MiniCheck.git@b58b9fa69acbd1015ec970fa65dd752413a053d2
+# huggingface-hub was not printed by the freeze for this environment; it is installed as a dependency of transformers.
