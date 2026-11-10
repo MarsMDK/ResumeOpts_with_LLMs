@@ -32,8 +32,8 @@ flowchart LR
     P3 --> P4["<b>4 Grounding Intervention</b><br/>step04<br/>replace or drop"]
     P2 --> P5
     P4 --> P5["<b>5 Embedding for Analysis</b><br/>step05a, step05b<br/>BGE-M3"]
-    P5 --> P6["<b>6 Quantitative Analysis</b><br/>step06a to step09<br/>metrics and figures"]
-    P6 --> P7["<b>7 Hypothesis Tests</b><br/>step10<br/>Wilcoxon, k=0 vs k=10"]
+    P5 --> P6["<b>6 Quantitative Analysis</b><br/>step06a to step09, step11<br/>metrics and figures"]
+    P6 --> P7["<b>7 Hypothesis Tests</b><br/>step10, step10b, step10c<br/>Wilcoxon, k=0 vs k=10, by group"]
     classDef mc fill:#e8f5e9,stroke:#2e7d32;
     class P3,P4 mc;
 ```
@@ -65,8 +65,8 @@ Green phases run in the `minicheck` environment, all others in the `main` enviro
     ├── 3_Grounding_Verification/       step03
     ├── 4_Grounding_Intervention/       step04
     ├── 5_Embedding_for_Analysis/       step05a, step05b
-    ├── 6_Quantitative_Analysis/        step06a, step06b, step07a, step07b, step08, step09
-    ├── 7_Hypothesis_Tests/             step10
+    ├── 6_Quantitative_Analysis/        step06a, step06b, step07a, step07b, step08, step09, step11
+    ├── 7_Hypothesis_Tests/             step10, step10b, step10c
     └── Figures_and_dataset_summaries/  fig1, fig2, suppfig2, suppstats
 ```
 
@@ -161,9 +161,16 @@ python3 scripts/6_Quantitative_Analysis/step07a_corrected_metrics_and_supp_figs3
 python3 scripts/6_Quantitative_Analysis/step07b_corrected_metrics_legacy_supp_fig7.py   # SI Fig. 7 only
 python3 scripts/6_Quantitative_Analysis/step08_unsupported_rate_and_supp_fig1.py
 python3 scripts/6_Quantitative_Analysis/step09_main_figures_3_to_6.py
+python3 scripts/6_Quantitative_Analysis/step11_metrics_by_occupation.py                 # by occupational category (about 6 min per condition)
+python3 scripts/6_Quantitative_Analysis/step11_metrics_by_occupation.py --per-cv        # per-CV values at k=0 and k=10 (3-4 min per condition)
 
 # 7. Hypothesis Tests
 python3 scripts/7_Hypothesis_Tests/step10_wilcoxon_tests_k0_vs_k10.py
+python3 scripts/7_Hypothesis_Tests/step10b_tests_and_summary_by_group.py                # needs step11 (both modes)
+python3 scripts/7_Hypothesis_Tests/step10c_wilcoxon_tests_stacked.py                    # needs step11 (both modes)
+
+# Fig. 7 (needs step11 and step10b)
+python3 scripts/6_Quantitative_Analysis/step09_main_figures_3_to_6.py --summary-only
 
 # Independent of the pipeline
 python3 scripts/Figures_and_dataset_summaries/fig1_resume_example.py --style clean   # Fig. 1 (no data needed)
@@ -172,7 +179,7 @@ python3 scripts/Figures_and_dataset_summaries/suppfig2_cvs_per_job_position.py  
 python3 scripts/Figures_and_dataset_summaries/suppstats_dataset_token_lengths.py     # needs step01
 ```
 
-Each script lists its inputs and outputs in its docstring. `step09` imports `step06b` and `step07a`, so run those two first.
+Each script lists its inputs and outputs in its docstring. `step09` imports `step06b` and `step07a`, so run those two first. Fig. 7 (`step09 --summary-only`) also needs `step11` (both modes) and `step10b`.
 
 ## From paper item to script
 
@@ -181,12 +188,15 @@ Each script lists its inputs and outputs in its docstring. `step09` imports `ste
 | Fig. 1 | `Figures_and_dataset_summaries/fig1_resume_example.py --style clean` |
 | Fig. 2 | `Figures_and_dataset_summaries/fig2_pipeline.py --no-model` |
 | Figs. 3-6 | `6_Quantitative_Analysis/step09_main_figures_3_to_6.py` (tables from `step06a`, `step06b`, `step07a`) |
-| All "p < 0.05" statements | `7_Hypothesis_Tests/step10_wilcoxon_tests_k0_vs_k10.py` |
+| Fig. 7 | `6_Quantitative_Analysis/step09_main_figures_3_to_6.py --summary-only` (tables from `step11` and `step10b`) |
+| All "p < 0.05" statements (tests on all stacked paired observations, by model, prompt and occupation) | `7_Hypothesis_Tests/step10c_wilcoxon_tests_stacked.py` (inputs from `step11`, both modes); `step10_wilcoxon_tests_k0_vs_k10.py` is the first version on the 10 per-dataset means |
+| Results by model, prompt and occupation (numbers in the Results, hatching of Fig. 7) | `7_Hypothesis_Tests/step10b_tests_and_summary_by_group.py` (per-occupation and per-CV values from `step11`) |
 | Unsupported rate, SI Fig. 1 | `6_Quantitative_Analysis/step08_unsupported_rate_and_supp_fig1.py` |
 | SI Fig. 2 | `Figures_and_dataset_summaries/suppfig2_cvs_per_job_position.py` |
 | SI Figs. 3-5 | `6_Quantitative_Analysis/step07a_corrected_metrics_and_supp_figs3to5.py` |
 | SI Fig. 6 | `6_Quantitative_Analysis/step06a_raw_metrics_table_and_supp_fig6.py` |
 | SI Fig. 7 | `6_Quantitative_Analysis/step07b_corrected_metrics_legacy_supp_fig7.py` |
+| SI Table S6 (results by occupational category; tests) | `7_Hypothesis_Tests/step10b_tests_and_summary_by_group.py` for the values, `step10c_wilcoxon_tests_stacked.py` for the tests (per-occupation and per-CV values from `step11`) |
 | SI dataset-statistics table | `Figures_and_dataset_summaries/suppstats_dataset_token_lengths.py` |
 
 ## Citation and licence

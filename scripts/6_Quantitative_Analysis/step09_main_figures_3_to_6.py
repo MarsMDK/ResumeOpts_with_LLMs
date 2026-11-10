@@ -1,7 +1,7 @@
 """
 step09: main-paper figures 3 to 6
 =================================
-Phase 6, Quantitative Analysis.   Paper items: Figs. 3, 4, 5 and 6.
+Phase 6, Quantitative Analysis.   Paper items: Figs. 3, 4, 5, 6 and 7.
 
 What it does
     Draws the main results figures from tables that earlier steps already computed; nothing
@@ -16,6 +16,8 @@ What it does
                                     by model and by prompt (2 x 2)
         main_fig_bars_<Model>.pdf   bars for one model, raw vs corrected at k = 1 and k = 10
         main_fig4_onerow.pdf, main_fig5_onerow.pdf   one-row layouts of the same panels
+        main_fig_summary_by_group.pdf   Fig. 7 (only with --summary-only): raw results at k = 10 by model, by prompt and by occupation,
+                                    original resumes (k = 0) as a dashed line, hatching on the most extreme groups
     Lines show the pooled median with an IQR bar (error bars are 25th-75th percentiles); k = 0
     is a grey dot on the dashed baseline. Raw = filled symbols, corrected = hollow symbols.
 
@@ -23,6 +25,7 @@ Inputs  (relative to the repository root)
     plots_output_new_data_aggr_v2/data_core_metrics_aggr_raw_v2.csv      written by step06a
     plots_output_new_data_aggr_v2/data_mtld_raw_v2.csv                   written by step06b
     plots_output_minicheck_corrected_v3/agg_cache_minicheck_corrected_v3b.npz   written by step07a
+    statistics_by_group/summary_by_group.csv, extreme_groups.csv            written by step10b (Fig. 7 only)
 
 Outputs
     main_figures_paper/*.pdf    (folder set with --outdir)
@@ -31,8 +34,9 @@ Environment
     venv "main". CPU only.
 
 Usage  (from anywhere; the script changes to the repository root itself)
-    python3 scripts/6_Quantitative_Analysis/step09_main_figures_3_to_6.py [--model Mistral-7B] [--outdir main_figures_paper]
-        --model   LLM shown in the bar chart (default Mistral-7B)
+    python3 scripts/6_Quantitative_Analysis/step09_main_figures_3_to_6.py [--model Mistral-7B] [--outdir main_figures_paper] [--summary-only]
+        --model          LLM shown in the bar chart (default Mistral-7B)
+        --summary-only   only Fig. 7 (run step11 and step10b first)
 """
 
 import argparse
@@ -240,6 +244,94 @@ def fig_bars(rm, cm, model_key, out):
     save(fig, out)
 
 
+# ------------------------------------------------- summary by model, prompting strategy and occupation
+OCC_LABELS = {"accountant": "Accountant", "business development": "Business dev.", "human resources": "Human res.",
+              "it consultant": "IT consultant", "operations manager": "Operations mgr.",
+              "public relations": "Public rel.", "sales representative": "Sales rep.", "teacher": "Teacher"}
+OCC_ORDER = list(OCC_LABELS)
+OCC_COLOR = "#4d4d4d"
+
+
+def fig_summary_by_group(summary_csv, out, sc=1.25):
+    """Raw results only, one bar (k=10) per group.
+    The original resumes (k=0) are identical for a fixed measure, so they appear as ONE dashed horizontal line (panels A-C);
+    for top-5 preservation the y axis follows the bars, so the baseline (1) is not shown (panels D, E). Hatched bar = most extreme group (highest: resume-job, within-job; lowest: RTTR, top-5).
+    Row 1: by model (A-D), row 2: by prompting strategy (E-H), columns RTTR, resume-job similarity, within-job pool similarity, top-5 preservation.
+    Row 3 (I): top-5 preservation by occupational category. Error bars = IQR. Values: statistics_by_group/summary_by_group.csv (step10b)."""
+    import pandas as pd
+    from matplotlib.gridspec import GridSpec
+    df = pd.read_csv(summary_csv)
+    df = df[df.condition == "raw"]
+
+    def get(factor, group, metric, k):
+        r = df[(df.factor == factor) & (df.group == group) & (df.metric == metric) & (df.k == k)]
+        return float(r["median"].iloc[0]), float(r["q25"].iloc[0]), float(r["q75"].iloc[0])
+
+    metrics = [("rttr", "RTTR"), ("cv_jd_similarity", "resume–job\nsimilarity"),
+               ("within_jd_similarity", "within-job\nsimilarity"), ("top5_preservation", "top-5\npreservation")]
+    prompts = list(PROMPT_TYPES)
+    models = [sp["key"] for sp in MODEL_SPECS]
+    fig = plt.figure(figsize=(15, 13.6))   # printed at 7.2 in wide (about 6.8 in tall): fonts are about 0.48 x their size in points
+    gs = GridSpec(3, 4, figure=fig, height_ratios=[1, 1, 1], hspace=1.0, wspace=0.7, right=0.99)
+
+    # hatched bars = the most extreme group (lowest: RTTR, top-5; highest: similarities) and the groups not significantly different from it
+    # (paired Wilcoxon across the 10 samples, p >= 0.05); table written by step10b
+    ext = pd.read_csv(os.path.join(os.path.dirname(summary_csv), "extreme_groups.csv"))
+
+    def panel(ax, factor, groups, colors, labels, metric, rotation):
+        meds, his = [], []
+        hatched = set(ext[(ext.factor == factor) & (ext.metric == metric) & ext.hatched].group)
+        for gi, (g, color) in enumerate(zip(groups, colors)):
+            med, lo, hi = get(factor, g, metric, 10)
+            ax.bar(gi, med, width=0.62, facecolor=color, edgecolor=color, linewidth=0.8, zorder=2)
+            ax.errorbar([gi], [med], yerr=[[med - lo], [hi - med]], fmt="none", ecolor="#222222", elinewidth=1.1, capsize=3, zorder=3)
+            if g in hatched:
+                ax.bar(gi, med, width=0.62, fill=False, hatch="///", edgecolor="white", linewidth=0, zorder=2.5)
+            meds.append(med); his.append(hi)
+        top = max(his)
+        base = {get(factor, g, metric, 0)[0] for g in groups}
+        assert max(base) - min(base) < 1e-9, "k=0 differs across groups: a single baseline line would be wrong"
+        b = base.pop()
+        if metric != "top5_preservation":                     # top-5 axis follows the bars, so the baseline (=1) is out of range
+            ax.axhline(b, linewidth=BASE_LW * 1.3, **{**BASE_KW, "zorder": 1})
+            top = max(top, b)
+        ax.set_xlim(-0.6, len(groups) - 0.4)
+        ax.set_xticks(range(len(groups)))
+        ax.set_xticklabels(labels, rotation=rotation, ha="right", rotation_mode="anchor", fontsize=15 * sc)
+        ax.set_ylim(0, top * 1.1)
+        ax.grid(axis="y", alpha=0.3)
+        ax.set_axisbelow(True)
+        ax.spines["top"].set_visible(False)
+        ax.spines["right"].set_visible(False)
+        ax.tick_params(axis="y", labelsize=15 * sc)
+
+    row_axes = []
+    for r, (factor, groups, colors, labels, rot) in enumerate([
+            ("model", models, list(MODEL_COLORS[:3]), [sp["label"] for sp in MODEL_SPECS], 25),
+            ("prompt", prompts, list(PROMPT_COLORS), [LEGEND_LABELS[p] for p in prompts], 40)]):
+        axs = []
+        for c, (metric, ylabel) in enumerate(metrics):
+            ax = fig.add_subplot(gs[r, c])
+            panel(ax, factor, groups, colors, labels, metric, rot)
+            ax.set_ylabel(ylabel, fontsize=16 * sc)
+            ax.text(-0.02, 1.1, "ABCDEFGH"[r * 4 + c] + ")", transform=ax.transAxes, fontsize=18 * sc, fontweight="bold",
+                    va="bottom", ha="right")
+            axs.append(ax)
+        row_axes.append(axs)
+    ax = fig.add_subplot(gs[2, :])
+    panel(ax, "occupation", OCC_ORDER, [OCC_COLOR] * len(OCC_ORDER), [OCC_LABELS[o] for o in OCC_ORDER], "top5_preservation", 20)
+    ax.set_ylabel("top-5 preservation", fontsize=16 * sc)
+    ax.set_title("I)  By occupational category", loc="left", fontsize=17 * sc, fontweight="bold", pad=10)
+    fig.canvas.draw()
+    for axs, text in zip(row_axes, ("By model", "By prompting strategy")):
+        fig.text(0.075, axs[0].get_position().y1 + 0.05, text, fontsize=17 * sc, fontweight="bold", va="bottom")
+    handles = [Line2D([0], [0], color="gray", linestyle="--", linewidth=1.5, label="original ($k=0$)"),
+               Patch(facecolor="#555555", edgecolor="#555555", label="after ten steps ($k=10$)"),
+               Patch(facecolor="#555555", edgecolor="white", hatch="///", label="most extreme groups")]
+    fig.legend(handles=handles, loc="upper right", ncol=3, fontsize=13 * sc, frameon=False, bbox_to_anchor=(1.0, 1.01))
+    save(fig, out)
+
+
 # ------------------------------------------------- one-row versions (raw + corrected overlaid)
 def _overlay(ax, rd, cd, entries, metric, sc=1.0):
     """Raw (filled) and corrected (hollow) series of every entry in the SAME axes; one baseline + k=0 dot."""
@@ -311,8 +403,14 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--model", default="Mistral-7B", choices=[s["key"] for s in MODEL_SPECS])
     ap.add_argument("--outdir", default="main_figures_paper")
+    ap.add_argument("--summary-only", action="store_true",
+                    help="only Fig. 7 (needs statistics_by_group/ from step10b)")
     args = ap.parse_args()
     os.makedirs(args.outdir, exist_ok=True)
+    if args.summary_only:
+        fig_summary_by_group(os.path.join("statistics_by_group", "summary_by_group.csv"),
+                             os.path.join(args.outdir, "main_fig_summary_by_group.pdf"))
+        return
 
     print("Loading aggregated data ...")
     _, _, rm, rp = RAW.load_agg_from_csv(RAW.CSV_SOURCE)        # IQR aggregates: by model, by prompt

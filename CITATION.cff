@@ -1,5 +1,5 @@
-# Draft: title and authors are from the paper. Still to add: ORCID iDs, repository-code (the GitHub URL),
-# the licence (SPDX id, once LICENSE exists), and, after publication, the DOI and a preferred-citation block.
+# Draft: title and authors are from the paper. Still to add: ORCID iDs, repository-code (the GitHub URL)
+# and, after publication, the DOI and a preferred-citation block.
 cff-version: 1.2.0
 message: "If you use this code, please cite the paper below."
 type: software
@@ -22,4 +22,4 @@ authors:
     affiliation: "Classe di Scienze, Scuola Normale Superiore, Piazza dei Cavalieri 7, 56126 Pisa, Italy; Institute of Information Science and Technologies (ISTI), National Research Council of Italy (CNR), Via G. Moruzzi 1, 56124 Pisa, Italy"
     # orcid: "https://orcid.org/0000-0000-0000-0000"
 # repository-code: "https://github.com/<owner>/<repository>"
-# license: MIT
+license: MIT
