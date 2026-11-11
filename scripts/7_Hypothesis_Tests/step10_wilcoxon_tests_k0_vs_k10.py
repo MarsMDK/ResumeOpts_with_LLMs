@@ -6,7 +6,7 @@ Phase 7, Hypothesis Tests.   Paper items: every "p < 0.05" statement (98 tests, 
 What it does
     Two-sided Wilcoxon signed-rank tests comparing the original resumes (k = 0) with the
     resumes after 10 rewrites (k = 10) for 7 metrics (rttr, perplexity, mtld, cv_jd_similarity,
-    cos_to_original, within_jd_similarity, top5_preservation), in two conditions
+    cos_to_original, within_jd_similarity, top5_disruption), in two conditions
     (raw and corrected resumes) and for each pooled group:
         by model    the 3 LLMs, each averaged over the 4 prompts
         by prompt   the 4 prompts, each averaged over the 3 LLMs
@@ -33,6 +33,8 @@ Usage  (from anywhere)
 import os
 import numpy as np
 import pandas as pd
+# Differences are rounded to 9 decimals before ranking so that exactly tied differences stay tied (floating-point noise would otherwise
+# break ties and make the p-value depend on the sign convention of the measure).
 from scipy.stats import wilcoxon
 
 HERE = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))   # project root
@@ -41,15 +43,23 @@ MTLD_CSV = os.path.join(HERE, "plots_output_new_data_aggr_v2", "data_mtld_raw_v2
 COR_CSV = os.path.join(HERE, "plots_output_minicheck_corrected_v3", "data_core_metrics_minicheck_corrected.csv")
 
 METRICS = ["rttr", "perplexity", "mtld", "cv_jd_similarity", "cos_to_original",
-           "within_jd_similarity", "top5_preservation"]
+           "within_jd_similarity", "top5_disruption"]
 ALPHA = 0.05
 
 
+
+def _with_disruption(df):
+    """Tables written before the top-5 measure was renamed hold `top5_preservation`; disruption = 1 - preservation."""
+    if "top5_disruption" not in df.columns and "top5_preservation" in df.columns:
+        df = df.copy()
+        df["top5_disruption"] = (1.0 - df["top5_preservation"]).round(12)   # rounding keeps exact ties exact
+    return df
+
 def load():
-    raw = pd.read_csv(RAW_CSV)
+    raw = _with_disruption(pd.read_csv(RAW_CSV))
     mtld = pd.read_csv(MTLD_CSV)[["model_key", "prompt", "dataset_id", "k", "mtld"]]
     raw = raw.merge(mtld, on=["model_key", "prompt", "dataset_id", "k"], how="left")
-    cor = pd.read_csv(COR_CSV)
+    cor = _with_disruption(pd.read_csv(COR_CSV))
     return {"raw": raw, "corrected": cor}
 
 
@@ -67,7 +77,7 @@ def run(data):
                     if len(a) < 2 or np.allclose(a, b):
                         p, w = np.nan, np.nan
                     else:
-                        res = wilcoxon(a, b, alternative="two-sided")
+                        res = wilcoxon(np.round(np.asarray(a, float) - np.asarray(b, float), 9), alternative="two-sided")
                         p, w = float(res.pvalue), float(res.statistic)
                     rows.append(dict(
                         condition=condition, pooling=label, group=group, metric=metric, n_pairs=int(len(a)),

@@ -49,9 +49,9 @@ os.makedirs(OUT_DIR, exist_ok=True)
 SUPPORT_THRESHOLDS = [0.4, 0.5, 0.6]
 
 MODEL_SPECS = [
-    dict(key="Llama3-8B",   label="Llama 3 8B"),
-    dict(key="Mistral-7B",  label="Mistral 7B"),
-    dict(key="Qwen-2.5-7B", label="Qwen 2.5 7B"),
+    dict(key="Llama3-8B",   label="Llama"),
+    dict(key="Mistral-7B",  label="Mistral"),
+    dict(key="Qwen-2.5-7B", label="Qwen"),
 ]
 PROMPT_TYPES = ["instruction_based", "role_based", "structured_format", "cot_reasoning"]
 LEGEND_LABELS = {

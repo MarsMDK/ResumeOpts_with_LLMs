@@ -5,7 +5,7 @@ Phase 6, Quantitative Analysis.   Paper items: Fig. 7 (by occupation), SI Table 
 
 What it does
     Default mode: computes the seven core metrics (rttr, perplexity, mtld, cos_to_original, cv_jd_similarity,
-    within_jd_similarity, top5_preservation) for k = 0..10 one job pool at a time, for the raw resumes and for the
+    within_jd_similarity, top5_disruption) for k = 0..10 one job pool at a time, for the raw resumes and for the
     grounding-corrected resumes. Each sample holds 8 pools of 20 resumes and each pool has one fixed job description,
     so a pool is one occupational category. The metric functions are the ones of step06b (raw) and step07a (corrected),
     called on one pool, so the definitions are identical to the existing tables. At the end of each condition the mean
@@ -54,12 +54,20 @@ COR = importlib.import_module("step07a_corrected_metrics_and_supp_figs3to5")
 
 OUT_DIR = "plots_output_by_occupation"
 SAMPLES_DIR = "The_10_datasets_new/extracted_job_title_data_filtered_fixed_jobs"
-METRICS = ["cos_to_original", "cv_jd_similarity", "within_jd_similarity", "rttr", "perplexity", "mtld", "top5_preservation"]
+METRICS = ["cos_to_original", "cv_jd_similarity", "within_jd_similarity", "rttr", "perplexity", "mtld", "top5_disruption"]
 OCCUPATIONS = ["accountant", "business development", "human resources", "it consultant",
                "operations manager", "public relations", "sales representative", "teacher"]
 EXISTING = {"raw": "plots_output_new_data_aggr_v2/data_core_metrics_aggr_raw_v2.csv",
             "corrected": "plots_output_minicheck_corrected_v3/data_core_metrics_minicheck_corrected.csv"}
 
+
+
+def _with_disruption(df):
+    """Tables written before the top-5 measure was renamed hold `top5_preservation`; disruption = 1 - preservation."""
+    if "top5_disruption" not in df.columns and "top5_preservation" in df.columns:
+        df = df.copy()
+        df["top5_disruption"] = (1.0 - df["top5_preservation"]).round(12)   # rounding keeps exact ties exact
+    return df
 
 def occupation_of_jd(dataset_id: int) -> dict:
     """Job description text -> occupation, from the sample file (one fixed job per occupation)."""
@@ -77,7 +85,9 @@ def pool_metrics(df, aug_map, get_embs, mod, jd2occ, dataset_id):
     for occ in OCCUPATIONS:
         sub = df[df["_occ"] == occ].reset_index(drop=True)
         assert len(sub) == 20, f"sample {dataset_id} {occ}: {len(sub)} resumes"
-        yield occ, mod.compute_metrics(sub.drop(columns="_occ"), aug_map, get_embs)
+        met = mod.compute_metrics(sub.drop(columns="_occ"), aug_map, get_embs)
+        met["top5_disruption"] = np.round(1.0 - np.asarray(met["top5_preservation"], float), 12)      # the stored measure is the disruption
+        yield occ, met
 
 
 def run(condition, quick=False):
@@ -119,7 +129,7 @@ def run(condition, quick=False):
 
 def check(condition, df):
     """Mean over occupations vs existing table, per (model, prompt, sample, k)."""
-    ex = pd.read_csv(EXISTING[condition])
+    ex = _with_disruption(pd.read_csv(EXISTING[condition]))
     keys = ["model_key", "prompt", "dataset_id", "k"]
     agg = df.groupby(keys)[[m for m in METRICS if m in ex.columns]].mean().reset_index()
     mg = agg.merge(ex[keys + [m for m in METRICS if m in ex.columns]], on=keys, suffixes=("_occ", "_old"))
@@ -170,7 +180,7 @@ def per_cv_values(condition="raw"):
 
 def check_per_cv(df, condition="raw"):
     """Mean over the 160 CVs of a (model, prompt, dataset) vs the existing per-dataset tables (k = 0 and k = 10)."""
-    ex = pd.read_csv(EXISTING[condition])
+    ex = _with_disruption(pd.read_csv(EXISTING[condition]))
     if condition == "raw":
         ex = ex.merge(pd.read_csv("plots_output_new_data_aggr_v2/data_mtld_raw_v2.csv")[["model_key", "prompt", "dataset_id", "k", "mtld"]],
                       on=["model_key", "prompt", "dataset_id", "k"], how="left")

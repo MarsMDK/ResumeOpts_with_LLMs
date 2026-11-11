@@ -12,7 +12,7 @@ What it does
         main_fig3.pdf               lexical diversity of the raw resumes, by model (1 x 3)
         main_fig4_combined.pdf      raw (a-c) over corrected (d-f): resume-job similarity,
                                     similarity to the original, within-job similarity (2 x 3)
-        main_fig5_combined.pdf      raw (a, b) over corrected (c, d): top-5 preservation,
+        main_fig5_combined.pdf      raw (a, b) over corrected (c, d): top-5 disruption,
                                     by model and by prompt (2 x 2)
         main_fig_bars_<Model>.pdf   bars for one model, raw vs corrected at k = 1 and k = 10
         main_fig4_onerow.pdf, main_fig5_onerow.pdf   one-row layouts of the same panels
@@ -71,7 +71,16 @@ K_MAX = RAW.K_MAX
 
 K0_COLOR = "#4d4d4d"
 BASE_KW = dict(color="gray", linestyle="--", alpha=0.8, zorder=1)
-BASE_LW = 1.2
+BASE_LW = 2.2
+
+def add_disruption(agg):
+    """Aggregates built from tables that hold `top5_preservation`: disruption = 1 - preservation (median, and the IQR ends swap)."""
+    for entry in agg.values():
+        if "top5_disruption" not in entry and "top5_preservation" in entry:
+            d = entry["top5_preservation"]
+            entry["top5_disruption"] = {k2: np.round(1.0 - np.asarray(d[k1], float), 12) for k2, k1 in (("med", "med"), ("lo", "hi"), ("hi", "lo"))}
+    return agg
+
 
 
 # ------------------------------------------------------------------ helpers
@@ -121,7 +130,7 @@ def draw_baseline_k0(ax, d, metric, sc=1.0):
 def shared_legend(fig, labels, colors, markers, sc=1.0, y=1.14):
     handles = [Line2D([0], [0], color=c, marker=m, linewidth=0, markersize=7 * sc, label=l)
                for c, m, l in zip(colors, markers, labels)]
-    handles.append(Line2D([0], [0], color="gray", linewidth=1.2 * sc, linestyle="--", label="baseline"))
+    handles.append(Line2D([0], [0], color="gray", linewidth=BASE_LW * sc, linestyle="--", label="baseline"))
     fig.legend(handles=handles, loc="upper center", ncol=len(handles), fontsize=18 * sc, frameon=False,
                bbox_to_anchor=(0.5, y))
 
@@ -174,22 +183,22 @@ def fig4_semantic(rm, cm, out):
 
 
 def fig5_top5(rm, rp, cm, cp, out):
-    """main_fig5_combined: top-5 preservation; rows raw/corrected, columns by model / by prompt."""
+    """main_fig5_combined: top-5 disruption; rows raw/corrected, columns by model / by prompt."""
     sc = 10 / 15                                            # keeps printed text size equal to the 15-in figures
-    metric = "top5_preservation"
+    metric = "top5_disruption"
     fig, axes = plt.subplots(2, 2, figsize=(10, 7.5), sharey=True)
     for r, (by_model, by_prompt, hollow) in enumerate(((rm, rp, False), (cm, cp, True))):
         ax = axes[r, 0]                                     # by model
         for color, spec, marker in zip(MODEL_COLORS, MODEL_SPECS, MARKERS):
             draw_series(ax, by_model[spec["key"]], metric, color, marker, spec["label"], hollow=hollow, sc=sc)
         draw_baseline_k0(ax, by_model[MODEL_SPECS[0]["key"]], metric, sc)
-        style_ax(ax, "top-5 preservation", f"{'ac'[r]})", sc, xlabel=(r == 1))
+        style_ax(ax, "top-5 disruption", f"{'ac'[r]})", sc, xlabel=(r == 1))
         ax = axes[r, 1]                                     # by prompt
         for color, prompt, marker in zip(PROMPT_COLORS, PROMPT_TYPES, MARKERS):
             draw_series(ax, by_prompt[prompt], metric, color, marker, LEGEND_LABELS[prompt], hollow=hollow, sc=sc)
         draw_baseline_k0(ax, by_prompt[PROMPT_TYPES[0]], metric, sc)
-        style_ax(ax, "top-5 preservation", f"{'bd'[r]})", sc, xlabel=(r == 1))
-    axes[0, 0].set_ylim(0.15, 1.05)                         # shared by all four panels
+        style_ax(ax, "top-5 disruption", f"{'bd'[r]})", sc, xlabel=(r == 1))
+    axes[0, 0].set_ylim(-0.05, 0.85)                        # shared by all four panels; the k = 0 baseline of a disruption is 0
     for ax in axes.flat:
         ax.tick_params(labelleft=True)                      # keep y tick numbers on the right column too
     for ax in axes[0]:
@@ -205,7 +214,7 @@ def fig_bars(rm, cm, model_key, out):
     color = MODEL_COLORS[MODEL_SPECS.index(spec)]
     metrics = [("cv_jd_similarity", "resume–job similarity"),
                ("within_jd_similarity", "within-job pool similarity"),
-               ("top5_preservation", "top-5 preservation")]
+               ("top5_disruption", "top-5 disruption")]
     w, gap = 0.34, 0.02
     fig, axes = plt.subplots(1, 3, figsize=(15, 4))
     for ax, (metric, ylabel), letter in zip(axes, metrics, "abc"):
@@ -222,7 +231,7 @@ def fig_bars(rm, cm, model_key, out):
                 top = max(top, hi)
         med0 = _arr(rm[model_key], metric, "med")[0]
         ax.axhline(med0, linewidth=BASE_LW, **BASE_KW)
-        ax.set_ylim(0, 1.05 if metric == "top5_preservation" else max(top, med0) * 1.08)
+        ax.set_ylim(0, max(top, med0) * 1.08)
         ax.set_xlim(-0.6, 1.6)
         ax.set_xticks([0, 1])
         ax.set_xticklabels(["$k = 1$", "$k = 10$"])
@@ -237,7 +246,7 @@ def fig_bars(rm, cm, model_key, out):
     fig.tight_layout()
     handles = [Patch(facecolor=color, edgecolor=color, label="raw"),
                Patch(facecolor="white", edgecolor=color, linewidth=2.0, label="corrected"),
-               Line2D([0], [0], color="gray", linewidth=1.2, linestyle="--", label="baseline")]
+               Line2D([0], [0], color="gray", linewidth=BASE_LW, linestyle="--", label="baseline")]
     fig.legend(handles=handles, loc="upper center", ncol=3, fontsize=18, frameon=False,
                bbox_to_anchor=(0.5, 1.12))
     fig.text(0.5, 1.135, spec["label"], ha="center", va="bottom", fontsize=20, fontweight="bold")
@@ -255,9 +264,9 @@ OCC_COLOR = "#4d4d4d"
 def fig_summary_by_group(summary_csv, out, sc=1.25):
     """Raw results only, one bar (k=10) per group.
     The original resumes (k=0) are identical for a fixed measure, so they appear as ONE dashed horizontal line (panels A-C);
-    for top-5 preservation the y axis follows the bars, so the baseline (1) is not shown (panels D, E). Hatched bar = most extreme group (highest: resume-job, within-job; lowest: RTTR, top-5).
-    Row 1: by model (A-D), row 2: by prompting strategy (E-H), columns RTTR, resume-job similarity, within-job pool similarity, top-5 preservation.
-    Row 3 (I): top-5 preservation by occupational category. Error bars = IQR. Values: statistics_by_group/summary_by_group.csv (step10b)."""
+    for top-5 disruption the baseline is 0, the origin of the axis, and is not drawn (panels D, H, I). Hatched bar = most extreme group (highest: resume-job, within-job, top-5 disruption; lowest: RTTR).
+    Row 1: by model (A-D), row 2: by prompting strategy (E-H), columns RTTR, resume-job similarity, within-job pool similarity, top-5 disruption.
+    Row 3 (I): top-5 disruption by occupational category. Error bars = IQR. Values: statistics_by_group/summary_by_group.csv (step10b)."""
     import pandas as pd
     from matplotlib.gridspec import GridSpec
     df = pd.read_csv(summary_csv)
@@ -268,13 +277,13 @@ def fig_summary_by_group(summary_csv, out, sc=1.25):
         return float(r["median"].iloc[0]), float(r["q25"].iloc[0]), float(r["q75"].iloc[0])
 
     metrics = [("rttr", "RTTR"), ("cv_jd_similarity", "resume–job\nsimilarity"),
-               ("within_jd_similarity", "within-job\nsimilarity"), ("top5_preservation", "top-5\npreservation")]
+               ("within_jd_similarity", "within-job\nsimilarity"), ("top5_disruption", "top-5\ndisruption")]
     prompts = list(PROMPT_TYPES)
     models = [sp["key"] for sp in MODEL_SPECS]
     fig = plt.figure(figsize=(15, 13.6))   # printed at 7.2 in wide (about 6.8 in tall): fonts are about 0.48 x their size in points
     gs = GridSpec(3, 4, figure=fig, height_ratios=[1, 1, 1], hspace=1.0, wspace=0.7, right=0.99)
 
-    # hatched bars = the most extreme group (lowest: RTTR, top-5; highest: similarities) and the groups not significantly different from it
+    # hatched bars = the most extreme group (lowest: RTTR; highest: similarities and top-5 disruption) and the groups not significantly different from it
     # (paired Wilcoxon across the 10 samples, p >= 0.05); table written by step10b
     ext = pd.read_csv(os.path.join(os.path.dirname(summary_csv), "extreme_groups.csv"))
 
@@ -292,8 +301,8 @@ def fig_summary_by_group(summary_csv, out, sc=1.25):
         base = {get(factor, g, metric, 0)[0] for g in groups}
         assert max(base) - min(base) < 1e-9, "k=0 differs across groups: a single baseline line would be wrong"
         b = base.pop()
-        if metric != "top5_preservation":                     # top-5 axis follows the bars, so the baseline (=1) is out of range
-            ax.axhline(b, linewidth=BASE_LW * 1.3, **{**BASE_KW, "zorder": 1})
+        if metric != "top5_disruption":                     # top-5 disruption: the baseline (=0) is the axis origin
+            ax.axhline(b, linewidth=BASE_LW, **{**BASE_KW, "zorder": 1})
             top = max(top, b)
         ax.set_xlim(-0.6, len(groups) - 0.4)
         ax.set_xticks(range(len(groups)))
@@ -319,13 +328,13 @@ def fig_summary_by_group(summary_csv, out, sc=1.25):
             axs.append(ax)
         row_axes.append(axs)
     ax = fig.add_subplot(gs[2, :])
-    panel(ax, "occupation", OCC_ORDER, [OCC_COLOR] * len(OCC_ORDER), [OCC_LABELS[o] for o in OCC_ORDER], "top5_preservation", 20)
-    ax.set_ylabel("top-5 preservation", fontsize=16 * sc)
+    panel(ax, "occupation", OCC_ORDER, [OCC_COLOR] * len(OCC_ORDER), [OCC_LABELS[o] for o in OCC_ORDER], "top5_disruption", 20)
+    ax.set_ylabel("top-5 disruption", fontsize=16 * sc)
     ax.set_title("I)  By occupational category", loc="left", fontsize=17 * sc, fontweight="bold", pad=10)
     fig.canvas.draw()
     for axs, text in zip(row_axes, ("By model", "By prompting strategy")):
         fig.text(0.075, axs[0].get_position().y1 + 0.05, text, fontsize=17 * sc, fontweight="bold", va="bottom")
-    handles = [Line2D([0], [0], color="gray", linestyle="--", linewidth=1.5, label="original ($k=0$)"),
+    handles = [Line2D([0], [0], color="gray", linestyle="--", linewidth=BASE_LW, label="baseline ($k=0$)"),
                Patch(facecolor="#555555", edgecolor="#555555", label="after ten steps ($k=10$)"),
                Patch(facecolor="#555555", edgecolor="white", hatch="///", label="most extreme groups")]
     fig.legend(handles=handles, loc="upper right", ncol=3, fontsize=13 * sc, frameon=False, bbox_to_anchor=(1.0, 1.01))
@@ -347,7 +356,7 @@ def _kind_handles(sc=1.0):
                    linewidth=0, markersize=7 * sc, label="raw"),
             Line2D([0], [0], marker="o", color="black", markerfacecolor="white", markeredgecolor="black",
                    markeredgewidth=1.4 * sc, linewidth=0, markersize=7 * sc, label="corrected"),
-            Line2D([0], [0], color="gray", linewidth=1.2 * sc, linestyle="--", label="baseline")]
+            Line2D([0], [0], color="gray", linewidth=BASE_LW * sc, linestyle="--", label="baseline")]
 
 
 def fig4_onerow(rm, cm, out):
@@ -366,21 +375,21 @@ def fig4_onerow(rm, cm, out):
 
 
 def fig5_onerow(rm, rp, cm, cp, out):
-    """One row (1x2): top-5 preservation by model | by prompt, raw (filled) and corrected (hollow) overlaid."""
+    """One row (1x2): top-5 disruption by model | by prompt, raw (filled) and corrected (hollow) overlaid."""
     sc = 10 / 15
-    metric = "top5_preservation"
+    metric = "top5_disruption"
     fig, axes = plt.subplots(1, 2, figsize=(10, 4), sharey=True)
     _overlay(axes[0], rm, cm, [(c, m, s["key"], s["label"]) for c, m, s in zip(MODEL_COLORS, MARKERS, MODEL_SPECS)],
              metric, sc)
     _overlay(axes[1], rp, cp, [(c, m, p, LEGEND_LABELS[p]) for c, m, p in zip(PROMPT_COLORS, MARKERS, PROMPT_TYPES)],
              metric, sc)
     for ax, letter in zip(axes, "ab"):
-        style_ax(ax, "top-5 preservation", f"{letter})", sc)
+        style_ax(ax, "top-5 disruption", f"{letter})", sc)
         ax.tick_params(labelleft=True)
         n_keys = len(ax.get_legend_handles_labels()[0])      # 3 models | 4 prompts: one row, one column per entry
         ax.legend(fontsize=14 * sc, frameon=True, facecolor="white", edgecolor="none", framealpha=0.95, loc="center",
-                  bbox_to_anchor=(0.5, 0.80), ncol=n_keys, columnspacing=1.0, handletextpad=0.2)
-    axes[0].set_ylim(0.15, 1.05)
+                  bbox_to_anchor=(0.5, 0.92), ncol=n_keys, columnspacing=1.0, handletextpad=0.2)
+    axes[0].set_ylim(-0.05, 1.0)
     fig.tight_layout()
     fig.legend(handles=_kind_handles(sc), loc="upper center", ncol=3, fontsize=18 * sc, frameon=False,
                bbox_to_anchor=(0.5, 1.07))
@@ -391,7 +400,7 @@ def fig5_onerow(rm, rp, cm, cp, out):
 def check_baselines(rm, cm):
     """Raw and corrected k=0 values must coincide (both are the original resumes); stop otherwise."""
     for spec in MODEL_SPECS:
-        for metric in ("cv_jd_similarity", "within_jd_similarity", "cos_to_original", "top5_preservation",
+        for metric in ("cv_jd_similarity", "within_jd_similarity", "cos_to_original", "top5_disruption",
                        "rttr", "perplexity", "mtld"):
             a, b = _arr(rm[spec["key"]], metric, "med")[0], _arr(cm[spec["key"]], metric, "med")[0]
             if not np.isclose(a, b, atol=1e-6):
@@ -415,6 +424,7 @@ def main():
     print("Loading aggregated data ...")
     _, _, rm, rp = RAW.load_agg_from_csv(RAW.CSV_SOURCE)        # IQR aggregates: by model, by prompt
     _, _, cm, cp = COR.load_agg_cache(COR.AGG_CACHE_PATH)
+    rm, rp, cm, cp = (add_disruption(x) for x in (rm, rp, cm, cp))
     check_baselines(rm, cm)
 
     print("Saving figures ...")

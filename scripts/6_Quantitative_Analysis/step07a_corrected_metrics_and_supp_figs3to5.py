@@ -61,9 +61,9 @@ EMB_MODEL_NAME = "BAAI/bge-m3"
 CORRECTED_DIR  = "minicheck_corrected_0p5"
 
 MODEL_SPECS = [
-    dict(key="Llama3-8B",   fuzzy="llama",   label="Llama 3 8B"),
-    dict(key="Mistral-7B",  fuzzy="mistral", label="Mistral 7B"),
-    dict(key="Qwen-2.5-7B", fuzzy="qwen",    label="Qwen 2.5 7B"),
+    dict(key="Llama3-8B",   fuzzy="llama",   label="Llama"),
+    dict(key="Mistral-7B",  fuzzy="mistral", label="Mistral"),
+    dict(key="Qwen-2.5-7B", fuzzy="qwen",    label="Qwen"),
 ]
 
 PROMPT_TYPES = ["instruction_based", "role_based", "structured_format", "cot_reasoning"]

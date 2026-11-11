@@ -7,7 +7,7 @@ What it does
     Two-sided Wilcoxon signed-rank tests comparing the original resumes (k = 0) with the resumes after 10 rewrites (k = 10) on ALL stacked
     paired observations (dependence between observations is ignored). step10 does the same comparison on 10 per-dataset means.
         per-CV measures (rttr, perplexity, mtld, cv_jd_similarity, cos_to_original): one pair per CV (cos_to_original is 1 at k = 0)
-        pool-level measures (within_jd_similarity, top5_preservation): one pair per job pool (occupation in a dataset)
+        pool-level measures (within_jd_similarity, top5_disruption): one pair per job pool (occupation in a dataset)
         groups: by model (4 prompts x 1600 CVs = 6400 pairs, 320 pools), by prompt (3 models x 1600 = 4800, 240 pools),
                 by occupation (12 model-prompt cells x 200 CVs = 2400, 120 pools); conditions: raw and corrected resumes.
     Differences that are exactly zero are dropped by the test. alpha = 0.05.
@@ -30,6 +30,8 @@ import os
 
 import numpy as np
 import pandas as pd
+# Differences are rounded to 9 decimals before ranking so that exactly tied differences stay tied (floating-point noise would otherwise
+# break ties and make the p-value depend on the sign convention of the measure).
 from scipy.stats import wilcoxon
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))   # repository root
@@ -38,8 +40,16 @@ OCC = "plots_output_by_occupation"
 OUT = "statistics_by_group"
 ALPHA = 0.05
 CV_METRICS = ["rttr", "perplexity", "mtld", "cv_jd_similarity", "cos_to_original"]
-POOL_METRICS = ["within_jd_similarity", "top5_preservation"]
+POOL_METRICS = ["within_jd_similarity", "top5_disruption"]
 GROUPINGS = [("by_model", "model_key"), ("by_prompt", "prompt"), ("by_occupation", "occupation")]
+
+def _with_disruption(df):
+    """Tables written before the top-5 measure was renamed hold `top5_preservation`; disruption = 1 - preservation."""
+    if "top5_disruption" not in df.columns and "top5_preservation" in df.columns:
+        df = df.copy()
+        df["top5_disruption"] = (1.0 - df["top5_preservation"]).round(12)   # rounding keeps exact ties exact
+    return df
+
 
 
 def pairs_per_cv(cv, metric):
@@ -59,7 +69,7 @@ def run():
     rows = []
     for condition in ("raw", "corrected"):
         cv = pd.read_csv(os.path.join(OCC, f"data_per_cv_k0_k10_{condition}.csv"))
-        pool = pd.read_csv(os.path.join(OCC, f"data_core_metrics_by_occupation_{condition}.csv"))
+        pool = _with_disruption(pd.read_csv(os.path.join(OCC, f"data_core_metrics_by_occupation_{condition}.csv")))
         if condition == "corrected":     # same CVs in the same rows as the raw table
             raw = pd.read_csv(os.path.join(OCC, "data_per_cv_k0_k10_raw.csv"))
             keys = ["model_key", "prompt", "dataset_id", "row_idx"]
@@ -84,7 +94,7 @@ def run():
                     if nz < 2:
                         stat, p = np.nan, np.nan
                     else:
-                        res = wilcoxon(a, b, alternative="two-sided")
+                        res = wilcoxon(np.round(np.asarray(a, float) - np.asarray(b, float), 9), alternative="two-sided")
                         stat, p = float(res.statistic), float(res.pvalue)
                     rows.append(dict(condition=condition, grouping=label, group=group, metric=metric, unit=unit, n_pairs=len(a), n_nonzero=nz,
                                      median_k0=float(np.median(a)), median_k10=float(np.median(b)), median_diff=float(np.median(b - a)),
@@ -95,7 +105,7 @@ def run():
 def report(res, path):
     lines = ["# Wilcoxon signed-rank tests, k = 0 vs k = 10, stacked observations", "",
              "Two-sided, alpha = 0.05, all paired observations stacked (dependence ignored). Per-CV measures: one pair per CV; pool-level measures "
-             "(within-job similarity, top-5 preservation): one pair per job pool.", "",
+             "(within-job similarity, top-5 disruption): one pair per job pool.", "",
              f"Tests: {len(res)}; not significant: {int((~res.significant).sum())}.", ""]
     ns = res[~res.significant]
     lines += ["## Non-significant cases", ""]

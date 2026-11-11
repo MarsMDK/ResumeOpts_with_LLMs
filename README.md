@@ -19,6 +19,9 @@ This repository contains the code that produces every figure, table and statisti
 Job seekers rewrite their resumes with LLMs to match a job posting. We rewrite resumes iteratively, check every sentence against the original resume,
 remove or replace what is unsupported, and measure what changes in similarity-based screening.
 
+<p align="center">
+  <img src="docs/images/fig1_resume_example.png" alt="Example: original resume, LLM rewriting, optimized resume and job posting" width="85%">
+</p>
 
 ## The pipeline
 
@@ -62,7 +65,7 @@ Green phases run in the `minicheck` environment, all others in the `main` enviro
     ├── 3_Grounding_Verification/       step03
     ├── 4_Grounding_Intervention/       step04
     ├── 5_Embedding_for_Analysis/       step05a, step05b
-    ├── 6_Quantitative_Analysis/        step06a, step06b, step07a, step07b, step08, step09, step11
+    ├── 6_Quantitative_Analysis/        step06a, step06b, step07a, step07b, step08, step09, step11, suppfig6_7
     ├── 7_Hypothesis_Tests/             step10, step10b, step10c
     └── Figures_and_dataset_summaries/  fig1, fig2, suppfig2, suppstats
 ```
@@ -158,6 +161,7 @@ python3 scripts/6_Quantitative_Analysis/step07a_corrected_metrics_and_supp_figs3
 python3 scripts/6_Quantitative_Analysis/step07b_corrected_metrics_legacy_supp_fig7.py   # SI Fig. 7 only
 python3 scripts/6_Quantitative_Analysis/step08_unsupported_rate_and_supp_fig1.py
 python3 scripts/6_Quantitative_Analysis/step09_main_figures_3_to_6.py
+python3 scripts/6_Quantitative_Analysis/suppfig6_7_core_stats_by_prompt.py              # SI Figs. 6 and 7 (top-5 disruption)
 python3 scripts/6_Quantitative_Analysis/step11_metrics_by_occupation.py                 # by occupational category (about 6 min per condition)
 python3 scripts/6_Quantitative_Analysis/step11_metrics_by_occupation.py --per-cv        # per-CV values at k=0 and k=10 (3-4 min per condition)
 
@@ -191,8 +195,8 @@ Each script lists its inputs and outputs in its docstring. `step09` imports `ste
 | Unsupported rate, SI Fig. 1 | `6_Quantitative_Analysis/step08_unsupported_rate_and_supp_fig1.py` |
 | SI Fig. 2 | `Figures_and_dataset_summaries/suppfig2_cvs_per_job_position.py` |
 | SI Figs. 3-5 | `6_Quantitative_Analysis/step07a_corrected_metrics_and_supp_figs3to5.py` |
-| SI Fig. 6 | `6_Quantitative_Analysis/step06a_raw_metrics_table_and_supp_fig6.py` |
-| SI Fig. 7 | `6_Quantitative_Analysis/step07b_corrected_metrics_legacy_supp_fig7.py` |
+| SI Fig. 6 | `6_Quantitative_Analysis/suppfig6_7_core_stats_by_prompt.py` (tables from `step06a`) |
+| SI Fig. 7 | `6_Quantitative_Analysis/suppfig6_7_core_stats_by_prompt.py` (tables from `step07a`) |
 | SI Table S6 (results by occupational category; tests) | `7_Hypothesis_Tests/step10b_tests_and_summary_by_group.py` for the values, `step10c_wilcoxon_tests_stacked.py` for the tests (per-occupation and per-CV values from `step11`) |
 | SI dataset-statistics table | `Figures_and_dataset_summaries/suppstats_dataset_token_lengths.py` |
 

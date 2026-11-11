@@ -13,10 +13,10 @@ What it does
                                   version is in step10c)
         unsupported_by_group.csv  unsupported rate U_k at k = 1 and 10 by group (tau = 0.5)
         ranges_by_group.csv       range of the median % change across the groups of each factor
-        extreme_groups.csv        panels of Fig. 7: the group with the lowest (rttr, top-5) or highest (similarities) median at k = 10 and the groups
+        extreme_groups.csv        panels of Fig. 7: the group with the lowest (rttr) or highest (similarities, top-5 disruption) median at k = 10 and the groups
                                   NOT significantly different from it. The tests use ALL stacked observations (dependence ignored): paired two-sided
                                   Wilcoxon on 6400 (model comparisons) or 4800 (prompt comparisons) CV pairs for rttr and cv_jd_similarity, on 320 or 240
-                                  job-pool pairs for within_jd_similarity and top5_preservation; Mann-Whitney U on 120 pool values per occupation for the
+                                  job-pool pairs for within_jd_similarity and top5_disruption; Mann-Whitney U on 120 pool values per occupation for the
                                   occupation panel. Holm over the comparisons "extreme group vs each other group" in the panel; hatched = Holm p >= 0.05.
         extreme_groups_per_sample.csv   the same rule on the 10 per-sample means (first version, kept for comparison)
 
@@ -39,19 +39,29 @@ import os
 
 import numpy as np
 import pandas as pd
+# Differences are rounded to 9 decimals before ranking so that exactly tied differences stay tied (floating-point noise would otherwise
+# break ties and make the p-value depend on the sign convention of the measure).
 from scipy.stats import mannwhitneyu, wilcoxon
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))   # repository root
 os.chdir(ROOT)
 OUT = "statistics_by_group"
-METRICS = ["rttr", "perplexity", "mtld", "cos_to_original", "cv_jd_similarity", "within_jd_similarity", "top5_preservation"]
+METRICS = ["rttr", "perplexity", "mtld", "cos_to_original", "cv_jd_similarity", "within_jd_similarity", "top5_disruption"]
 OCC_FILES = {"raw": "plots_output_by_occupation/data_core_metrics_by_occupation_raw.csv",
              "corrected": "plots_output_by_occupation/data_core_metrics_by_occupation_corrected.csv"}
 FACTORS = {"model": "model_key", "prompt": "prompt", "occupation": "occupation"}
 
+def _with_disruption(df):
+    """Tables written before the top-5 measure was renamed hold `top5_preservation`; disruption = 1 - preservation."""
+    if "top5_disruption" not in df.columns and "top5_preservation" in df.columns:
+        df = df.copy()
+        df["top5_disruption"] = (1.0 - df["top5_preservation"]).round(12)   # rounding keeps exact ties exact
+    return df
+
+
 
 def load_occupation():
-    return {c: pd.read_csv(p) for c, p in OCC_FILES.items()}
+    return {c: _with_disruption(pd.read_csv(p)) for c, p in OCC_FILES.items()}
 
 
 def pooled_summary(df, condition):
@@ -109,15 +119,15 @@ def unsupported_by_group():
 
 def extreme_groups_per_sample():
     """Which groups are as extreme as the most extreme one (bars of the by-group summary figure, k=10, raw).
-    Reference = group with the lowest (rttr, top5) or highest (similarities) median bar; ties on the bar are broken by the per-sample mean.
+    Reference = group with the lowest (rttr) or highest (similarities, top5_disruption) median bar; ties on the bar are broken by the per-sample mean.
     Test: paired two-sided Wilcoxon over the 10 samples on per-sample means (other factors averaged inside each sample)."""
-    raw = pd.read_csv(OCC_FILES["raw"])
+    raw = _with_disruption(pd.read_csv(OCC_FILES["raw"]))
     raw = raw[raw.k == 10]
     summ = pd.read_csv(os.path.join(OUT, "summary_by_group.csv"))
     summ = summ[(summ.condition == "raw") & (summ.k == 10)]
     panels = [(f, m, mode) for f in ("model", "prompt")
-              for m, mode in (("rttr", "min"), ("cv_jd_similarity", "max"), ("within_jd_similarity", "max"), ("top5_preservation", "min"))]
-    panels.append(("occupation", "top5_preservation", "min"))
+              for m, mode in (("rttr", "min"), ("cv_jd_similarity", "max"), ("within_jd_similarity", "max"), ("top5_disruption", "max"))]
+    panels.append(("occupation", "top5_disruption", "max"))
     rows = []
     for factor, metric, mode in panels:
         col = FACTORS[factor]
@@ -127,7 +137,7 @@ def extreme_groups_per_sample():
         tied = [g for g in bar.index if abs(bar[g] - target) < 1e-9]
         ref = (min if mode == "min" else max)(tied, key=lambda g: v[g].mean())
         for g in v.columns:
-            p = np.nan if g == ref else float(wilcoxon(v[ref], v[g], alternative="two-sided").pvalue)
+            p = np.nan if g == ref else float(wilcoxon(np.round(np.asarray(v[ref], float) - np.asarray(v[g], float), 9), alternative="two-sided").pvalue)
             rows.append(dict(factor=factor, metric=metric, mode=mode, group=g, bar_median=float(bar[g]), reference=(g == ref),
                              p_vs_reference=p, hatched=bool(g == ref or p >= 0.05)))
     return pd.DataFrame(rows)
@@ -149,20 +159,20 @@ def extreme_groups():
     """Same hatching rule as extreme_groups_per_sample, but the tests use ALL stacked observations (dependence ignored):
     - per-CV measures (rttr, cv_jd_similarity), from data_per_cv_k0_k10_raw.csv: model comparisons pair the same CV and prompt across models
       (6400 pairs), prompt comparisons pair the same CV and model across prompts (4800 pairs); paired two-sided Wilcoxon;
-    - pool-level measures (within_jd_similarity, top5_preservation), from the by-occupation table: model comparisons pair the same pool and
+    - pool-level measures (within_jd_similarity, top5_disruption), from the by-occupation table: model comparisons pair the same pool and
       prompt (320 pairs), prompt comparisons the same pool and model (240 pairs); paired two-sided Wilcoxon;
     - occupations are not paired (different CVs and postings): two-sided Mann-Whitney U on the 120 pool values (3 models x 4 prompts x 10
       datasets) of each occupation.
-    Reference = group with the lowest (rttr, top5) or highest (similarities) median bar at k = 10 (summary_by_group.csv); Holm over the
+    Reference = group with the lowest (rttr) or highest (similarities, top5_disruption) median bar at k = 10 (summary_by_group.csv); Holm over the
     comparisons "reference vs each other group" inside the panel; hatched = the reference and the groups with Holm-adjusted p >= 0.05."""
     cv = pd.read_csv(os.path.join("plots_output_by_occupation", "data_per_cv_k0_k10_raw.csv"))
-    pool = pd.read_csv(OCC_FILES["raw"])
+    pool = _with_disruption(pd.read_csv(OCC_FILES["raw"]))
     pool = pool[pool.k == 10]
     summ = pd.read_csv(os.path.join(OUT, "summary_by_group.csv"))
     summ = summ[(summ.condition == "raw") & (summ.k == 10)]
     panels = [(f, m, mode) for f in ("model", "prompt")
-              for m, mode in (("rttr", "min"), ("cv_jd_similarity", "max"), ("within_jd_similarity", "max"), ("top5_preservation", "min"))]
-    panels.append(("occupation", "top5_preservation", "min"))
+              for m, mode in (("rttr", "min"), ("cv_jd_similarity", "max"), ("within_jd_similarity", "max"), ("top5_disruption", "max"))]
+    panels.append(("occupation", "top5_disruption", "max"))
     rows = []
     for factor, metric, mode in panels:
         col = FACTORS[factor]
@@ -199,7 +209,7 @@ def extreme_groups():
                 p = float(mannwhitneyu(v[ref], v[g], alternative="two-sided").pvalue)
                 n = len(v[ref]) + len(v[g]); diff = float(np.median(v[ref]) - np.median(v[g]))
             else:
-                p = float(wilcoxon(v[ref], v[g], alternative="two-sided").pvalue)
+                p = float(wilcoxon(np.round(np.asarray(v[ref], float) - np.asarray(v[g], float), 9), alternative="two-sided").pvalue)
                 n = len(v[ref]); diff = float(np.median(v[ref] - v[g]))
             ps.append(p); ns.append(n); diffs.append(diff)
         adj = _holm(ps)
@@ -221,7 +231,7 @@ def main():
         for group in sorted(df.occupation.unique()):
             for metric in METRICS:
                 a, b = per_sample(df, "occupation", group, metric, 0), per_sample(df, "occupation", group, metric, 10)
-                p = float(wilcoxon(a, b, alternative="two-sided").pvalue) if not np.allclose(a, b) else np.nan
+                p = float(wilcoxon(np.round(np.asarray(a, float) - np.asarray(b, float), 9), alternative="two-sided").pvalue) if not np.allclose(a, b) else np.nan
                 tests.append(dict(condition=condition, group=group, metric=metric, n_pairs=len(a),
                                   median_k0=np.median(a), median_k10=np.median(b),
                                   pct_change=(np.median(b) / np.median(a) - 1) * 100, p_value=p, significant=bool(p < 0.05)))
