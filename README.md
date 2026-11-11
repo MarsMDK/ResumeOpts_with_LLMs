@@ -1,4 +1,4 @@
-<h1 align="center">Rewriting resumes with large language models<br>reshuffles top candidates even after<br>removing unsupported content</h1>
+<h1 align="center">LLM-Driven Resume Optimization Disrupts Top-Candidate Rankings in Recruitment</h1>
 
 <p align="center">
   <em>Code for the paper and its Supplementary Information</em>
