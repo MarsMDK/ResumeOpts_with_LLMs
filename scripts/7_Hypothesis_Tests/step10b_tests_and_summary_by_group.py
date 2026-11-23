@@ -67,11 +67,11 @@ def load_occupation():
 def pooled_summary(df, condition):
     """median / q25 / q75 per (factor, group, metric, k).
     Units: model -> (prompt, sample) averaged over occupations (40 per group); prompt -> (model, sample) averaged over occupations
-    (30 per group), i.e. the units behind the main-text figures; occupation -> (prompt, sample) averaged over the 3 models (40 per group)."""
+    (30 per group), i.e. the units behind the main-text figures; occupation -> one value per sample, averaged over the 3 models and the 4 prompts (10 per group), so that the spread is the spread across samples only."""
     rows = []
     unit_cols = {"model": ["model_key", "prompt", "dataset_id", "k"],
                  "prompt": ["model_key", "prompt", "dataset_id", "k"],
-                 "occupation": ["occupation", "prompt", "dataset_id", "k"]}
+                 "occupation": ["occupation", "dataset_id", "k"]}
     for factor, col in FACTORS.items():
         base = df.groupby(unit_cols[factor], as_index=False)[METRICS].mean()
         for group, sub in base.groupby(col):
@@ -91,7 +91,7 @@ def per_sample(df, col, group, metric, k):
 
 def unsupported_by_group():
     """U_k by model / prompt / occupation. A unit is the mean unsupported rate over the rows of one (model, prompt, sample, occupation)
-    cell; units are then averaged over the other factors as in pooled_summary (occupations for model and prompt, models for occupation)."""
+    cell; units are then averaged over the other factors as in pooled_summary (occupations for model and prompt, models and prompts for occupation)."""
     occ_of = {d: pd.read_csv(os.path.join("The_10_datasets_new/extracted_job_title_data_filtered_fixed_jobs", f"all_job_titles_sample_{d}.csv"))["normalized_job_title"].to_numpy()
               for d in range(1, 11)}
     rows = []
@@ -106,7 +106,7 @@ def unsupported_by_group():
     u = pd.concat(rows, ignore_index=True)
     out = []
     unit_cols = {"model": ["model_key", "prompt", "dataset_id", "k"], "prompt": ["model_key", "prompt", "dataset_id", "k"],
-                 "occupation": ["occupation", "prompt", "dataset_id", "k"]}
+                 "occupation": ["occupation", "dataset_id", "k"]}
     for factor, col in FACTORS.items():
         base = u.groupby(unit_cols[factor], as_index=False)["unsupported_rate"].mean()
         for group, sub in base.groupby(col):
@@ -221,6 +221,53 @@ def extreme_groups():
     return pd.DataFrame(rows)
 
 
+def extreme_groups_fig7_v2():
+    """Hatching of Fig. 7 version 2 (top-5 disruption at k = 10): raw resumes and corrected resumes are tested SEPARATELY (groups are compared within raw and,
+    independently, within corrected). Observations: job pools of the by-occupation tables (stacked, dependence ignored).
+    - by model: model comparisons pair the same pool and prompt (320 pairs); by prompt: the same pool and model (240 pairs); paired two-sided Wilcoxon;
+    - by occupation: 3 models x 4 prompts x 10 datasets = 120 pool values per occupation, two-sided Mann-Whitney U (unpaired); the bar (median of the 10 per-sample values averaged over models and prompts) comes from summary_by_group.csv.
+    Reference = group with the highest median bar (ties broken by the mean of the observations); Holm over the comparisons reference vs each other group
+    within the panel and condition; hatched = reference and groups with Holm-adjusted p >= 0.05. Bar medians come from summary_by_group.csv."""
+    summ = pd.read_csv(os.path.join(OUT, "summary_by_group.csv"))
+    rows = []
+    for condition in ("raw", "corrected"):
+        pool = _with_disruption(pd.read_csv(OCC_FILES[condition]))
+        pool = pool[pool.k == 10]
+        for factor in ("model", "prompt", "occupation"):
+            col = FACTORS[factor]
+            if factor == "occupation":
+                v = {g: pool.loc[pool.occupation == g, "top5_disruption"].to_numpy(float) for g in sorted(pool.occupation.unique())}
+                s_ = summ[(summ.condition == condition) & (summ.factor == factor) & (summ.metric == "top5_disruption") & (summ.k == 10)].set_index("group")["median"]
+                bar = {g: float(s_[g]) for g in v}
+                test, unit = "Mann-Whitney U (unpaired)", "pool"
+            else:
+                other = "prompt" if factor == "model" else "model_key"
+                wide = pool.pivot_table(index=[other, "dataset_id", "occupation"], columns=col, values="top5_disruption", aggfunc="first").dropna()
+                v = {g: wide[g].to_numpy(float) for g in wide.columns}
+                s_ = summ[(summ.condition == condition) & (summ.factor == factor) & (summ.metric == "top5_disruption") & (summ.k == 10)].set_index("group")["median"]
+                bar = {g: float(s_[g]) for g in v}
+                test, unit = "Wilcoxon signed-rank (paired)", "pool"
+            target = max(bar.values())
+            tied = [g for g in bar if abs(bar[g] - target) < 1e-9]
+            ref = max(tied, key=lambda g: v[g].mean())
+            others = [g for g in v if g != ref]
+            ps, ns, diffs = [], [], []
+            for g in others:
+                if factor == "occupation":
+                    p = float(mannwhitneyu(v[ref], v[g], alternative="two-sided").pvalue); n = len(v[ref]) + len(v[g])
+                    diff = float(np.median(v[ref]) - np.median(v[g]))
+                else:
+                    p = float(wilcoxon(np.round(v[ref] - v[g], 9), alternative="two-sided").pvalue); n = len(v[ref]); diff = float(np.median(v[ref] - v[g]))
+                ps.append(p); ns.append(n); diffs.append(diff)
+            adj = _holm(ps)
+            rows.append(dict(condition=condition, factor=factor, group=ref, bar_median=bar[ref], reference=True, test=test, n_pairs=np.nan,
+                             median_diff_vs_reference=np.nan, p_vs_reference=np.nan, p_holm=np.nan, hatched=True))
+            for g, p, a, n, d in zip(others, ps, adj, ns, diffs):
+                rows.append(dict(condition=condition, factor=factor, group=g, bar_median=bar[g], reference=False, test=test, n_pairs=n,
+                                 median_diff_vs_reference=d, p_vs_reference=p, p_holm=float(a), hatched=bool(a >= 0.05)))
+    return pd.DataFrame(rows)
+
+
 def main():
     os.makedirs(OUT, exist_ok=True)
     unsupported_by_group().to_csv(os.path.join(OUT, "unsupported_by_group.csv"), index=False)
@@ -247,6 +294,7 @@ def main():
     pd.DataFrame(summary).to_csv(os.path.join(OUT, "summary_by_group.csv"), index=False)
     extreme_groups_per_sample().to_csv(os.path.join(OUT, "extreme_groups_per_sample.csv"), index=False)
     extreme_groups().to_csv(os.path.join(OUT, "extreme_groups.csv"), index=False)
+    extreme_groups_fig7_v2().to_csv(os.path.join(OUT, "extreme_groups_fig7_v2.csv"), index=False)
     pd.DataFrame(tests).to_csv(os.path.join(OUT, "tests_by_occupation.csv"), index=False)
     pd.DataFrame(het).to_csv(os.path.join(OUT, "ranges_by_group.csv"), index=False)
     t = pd.DataFrame(tests)

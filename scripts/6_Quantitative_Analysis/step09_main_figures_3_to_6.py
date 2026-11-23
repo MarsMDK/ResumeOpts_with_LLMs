@@ -16,6 +16,7 @@ What it does
                                     by model and by prompt (2 x 2)
         main_fig_bars_<Model>.pdf   bars for one model, raw vs corrected at k = 1 and k = 10
         main_fig4_onerow.pdf, main_fig5_onerow.pdf   one-row layouts of the same panels
+        fig7_v2.pdf                     Fig. 7 as in the paper (only with --fig7-v2; the full figure, with the tables it reads, is built by step12b --full)
         main_fig_summary_by_group.pdf   Fig. 7 (only with --summary-only): raw results at k = 10 by model, by prompt and by occupation,
                                     original resumes (k = 0) as a dashed line, hatching on the most extreme groups
     Lines show the pooled median with an IQR bar (error bars are 25th-75th percentiles); k = 0
@@ -34,9 +35,10 @@ Environment
     venv "main". CPU only.
 
 Usage  (from anywhere; the script changes to the repository root itself)
-    python3 scripts/6_Quantitative_Analysis/step09_main_figures_3_to_6.py [--model Mistral-7B] [--outdir main_figures_paper] [--summary-only]
+    python3 scripts/6_Quantitative_Analysis/step09_main_figures_3_to_6.py [--model Mistral-7B] [--outdir main_figures_paper] [--summary-only] [--fig7-v2]
         --model          LLM shown in the bar chart (default Mistral-7B)
-        --summary-only   only Fig. 7 (run step11 and step10b first)
+        --summary-only   only the first version of Fig. 7 (run step11 and step10b first)
+        --fig7-v2        only Fig. 7 as in the paper (reads statistics_by_group/ tables; step12b --full writes them and calls this function)
 """
 
 import argparse
@@ -341,6 +343,63 @@ def fig_summary_by_group(summary_csv, out, sc=1.25):
     save(fig, out)
 
 
+def fig7_v2(summary_csv, out, sc=1.25):
+    """Fig. 7, version 2: top-5 disruption only, raw (filled) vs corrected (hollow) at k=10, as in the bar chart of Fig. 6.
+    Row 1: by model (A) and by prompting strategy (B), medians and IQR over the pooled units of statistics_by_group/summary_by_group.csv
+    (40 values per model, 30 per prompting strategy). Hatched bars: most extreme group (highest median) and groups not significantly different from it, with raw and corrected resumes tested separately (extreme_groups_fig7_v2.csv, step10b). Row 2 (C): by occupational category: medians and IQR over the 10 per-dataset values, each averaged over the 3 models, the 4 prompting
+    strategies and the job pool of the occupation (summary_by_group.csv). The baseline (k=0) is 0, the origin of the axis."""
+    import pandas as pd
+    from matplotlib.gridspec import GridSpec
+    sm = pd.read_csv(summary_csv)
+    sm = sm[(sm.metric == "top5_disruption") & (sm.k == 10)]
+    def stats(factor, group, cond):
+        r = sm[(sm.condition == cond) & (sm.factor == factor) & (sm.group == group)]
+        return float(r["median"].iloc[0]), float(r["q25"].iloc[0]), float(r["q75"].iloc[0])
+
+    ext = pd.read_csv(os.path.join(os.path.dirname(summary_csv), "extreme_groups_fig7_v2.csv"))   # step10b: raw and corrected tested separately
+    w, gap = 0.36, 0.02
+
+    def panel(ax, factor, groups, colors, labels, rotation):
+        for gi, (g, color) in enumerate(zip(groups, colors)):
+            for hollow, cond, sign in ((False, "raw", -1), (True, "corrected", 1)):
+                med, lo, hi = stats(factor, g, cond)
+                x = gi + sign * (w / 2 + gap)
+                ax.bar(x, med, width=w, facecolor="white" if hollow else color, edgecolor=color,
+                       linewidth=2.0 if hollow else 0.8, zorder=2)
+                ax.errorbar([x], [med], yerr=[[med - lo], [hi - med]], fmt="none", ecolor="#222222", elinewidth=1.2, capsize=3, zorder=3)
+                if g in set(ext[(ext.condition == cond) & (ext.factor == factor) & ext.hatched].group):
+                    ax.bar(x, med, width=w, fill=False, hatch="///", edgecolor=color if hollow else "white", linewidth=0, zorder=2.5)
+        ax.set_xlim(-0.7, len(groups) - 0.3)
+        ax.set_xticks(range(len(groups)))
+        ax.set_xticklabels(labels, rotation=rotation, ha="right" if rotation else "center", rotation_mode="anchor", fontsize=15 * sc)
+        ax.set_ylim(0, 1.0)
+        ax.set_ylabel("top-5 disruption", fontsize=16 * sc)
+        ax.grid(axis="y", alpha=0.3)
+        ax.set_axisbelow(True)
+        ax.spines["top"].set_visible(False)
+        ax.spines["right"].set_visible(False)
+        ax.tick_params(axis="y", labelsize=15 * sc)
+
+    prompts = list(PROMPT_TYPES)
+    models = [sp["key"] for sp in MODEL_SPECS]
+    fig = plt.figure(figsize=(15, 9.4))
+    gs = GridSpec(2, 2, figure=fig, height_ratios=[1, 1], width_ratios=[3, 4], hspace=0.8, wspace=0.28, right=0.99)
+    axA = fig.add_subplot(gs[0, 0])
+    panel(axA, "model", models, list(MODEL_COLORS[:3]), [sp["label"] for sp in MODEL_SPECS], 0)
+    axA.set_title("A)  By model", loc="left", fontsize=17 * sc, fontweight="bold", pad=10)
+    axB = fig.add_subplot(gs[0, 1])
+    panel(axB, "prompt", prompts, list(PROMPT_COLORS), [LEGEND_LABELS[p] for p in prompts], 0)
+    axB.set_title("B)  By prompting strategy", loc="left", fontsize=17 * sc, fontweight="bold", pad=10)
+    axC = fig.add_subplot(gs[1, :])
+    panel(axC, "occupation", OCC_ORDER, [OCC_COLOR] * len(OCC_ORDER), [OCC_LABELS[o] for o in OCC_ORDER], 20)
+    axC.set_title("C)  By occupational category", loc="left", fontsize=17 * sc, fontweight="bold", pad=10)
+    handles = [Patch(facecolor="#555555", edgecolor="#555555", label="raw"),
+               Patch(facecolor="white", edgecolor="#555555", linewidth=2.0, label="corrected"),
+               Patch(facecolor="#bbbbbb", edgecolor="white", hatch="///", label="most extreme groups")]
+    fig.legend(handles=handles, loc="upper right", ncol=3, fontsize=14 * sc, frameon=False, bbox_to_anchor=(1.0, 1.02))
+    save(fig, out)
+
+
 # ------------------------------------------------- one-row versions (raw + corrected overlaid)
 def _overlay(ax, rd, cd, entries, metric, sc=1.0):
     """Raw (filled) and corrected (hollow) series of every entry in the SAME axes; one baseline + k=0 dot."""
@@ -412,10 +471,14 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--model", default="Mistral-7B", choices=[s["key"] for s in MODEL_SPECS])
     ap.add_argument("--outdir", default="main_figures_paper")
+    ap.add_argument("--fig7-v2", action="store_true", help="only Fig. 7 version 2 (top-5 disruption, raw vs corrected; needs step10b output, panel C from step12b)")
     ap.add_argument("--summary-only", action="store_true",
                     help="only Fig. 7 (needs statistics_by_group/ from step10b)")
     args = ap.parse_args()
     os.makedirs(args.outdir, exist_ok=True)
+    if args.fig7_v2:
+        fig7_v2(os.path.join("statistics_by_group", "summary_by_group.csv"), os.path.join(args.outdir, "fig7_v2.pdf"))
+        return
     if args.summary_only:
         fig_summary_by_group(os.path.join("statistics_by_group", "summary_by_group.csv"),
                              os.path.join(args.outdir, "main_fig_summary_by_group.pdf"))
