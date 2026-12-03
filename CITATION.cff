@@ -3,7 +3,7 @@
 cff-version: 1.2.0
 message: "If you use this code, please cite the paper below."
 type: software
-title: "Rewriting resumes with large language models reshuffles top candidates even after removing unsupported content"
+title: "Resume optimization with large language models disrupts candidate rankings in recruitment"
 authors:
   - family-names: "Di Vece"
     given-names: "Marzio"

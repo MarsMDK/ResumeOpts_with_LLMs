@@ -1,5 +1,4 @@
-<h1 align="center">LLM-Driven Resume Optimization Disrupts Top-Candidate Rankings in
-Recruitment</h1>
+<h1 align="center">Resume optimization with large language models<br>disrupts candidate rankings<br>in recruitment</h1>
 
 <p align="center">
   <em>Code for the paper and its Supplementary Information</em>
