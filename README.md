@@ -19,10 +19,6 @@ This repository contains the code that produces every figure, table and statisti
 Job seekers rewrite their resumes with LLMs to match a job posting. We rewrite resumes iteratively, check every sentence against the original resume,
 remove or replace what is unsupported, and measure what changes in similarity-based screening.
 
-<p align="center">
-  <img src="docs/images/fig1_resume_example.png" alt="Example: original resume, LLM rewriting, optimized resume and job posting" width="85%">
-</p>
-
 ## The pipeline
 
 ```mermaid
